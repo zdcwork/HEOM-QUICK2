@@ -172,12 +172,13 @@ logical   :: lwalf
 logical   :: lscreen                                          ! lscreen=T     : pre-screen all decoupled dissipative modes
 logical   :: lanahs                                           ! lanahs=T      : analyze system Hamiltonian matrix
 logical   :: lspdhs                                           ! lspdhs=T      : consider the sparsity of dhs matrix
+logical   :: lspaini                                          ! lspaini=T    : include initial rho in the ADO sparsity pattern
 integer   :: itype_fff                                        ! specify the FFF scheme to use
 integer   :: itype_psf                                        ! specify the PSF scheme to use
 common / jobtype / mfdjob, pfdjob, psdjob, psdfff, psdlor, psfjob,    &
                    lscale, lfermi_exact, lsdraw, lsparse, ltrun_der,  &
                    lsimple, lwalf, itype_fff, itype_psf
-common / jobiop0 / lscreen, lanahs, lspdhs
+common / jobiop0 / lscreen, lanahs, lspdhs, lspaini
 !
 ! Different spectral decomposition schemes for different leads.
 ! ldiff_spe_dec/ldiff_spe_dec_sp are read from namelist $diffdecomp.

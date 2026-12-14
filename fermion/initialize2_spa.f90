@@ -25,6 +25,14 @@ open(unit=50, file='rho_spa.sav', form='binary', status='unknown')
 rewind(50)
 read(50)ntmp1, ntmp2, ntmp3, ntmp4, ntmp5  ! corresponding to norbs, nspin, ncor, jtier, and nalf, respectively
 read(50)lunk                               ! number of unknowns up to jtier (jtier <= ntier0)
+if (lspaini) then
+   if (ntmp4 .ne. -ntier0 .or. lunk .ne. nunk) then
+      write(6,*)'initialize2_spa: error! incompatible lspaini layout in <rho_spa.sav> '
+      stop
+   end if
+   ntmp4 = ntier0
+   call spaini_layout(50, 1)
+end if
 !
 if (ntmp1 .ne. norbs .or. ntmp2 .ne. nspin .or. ntmp3 .ne. ncor .or. &
     ntmp5 .ne. nalf  .or. ntmp4 .le. 1) then 

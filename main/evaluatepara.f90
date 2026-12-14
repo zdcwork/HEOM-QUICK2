@@ -22,7 +22,7 @@ complex*16              :: ctmp1, ctmp2, ctmp3, ctmp4, ctmp5, ctmp6, ctmp7, ctmp
 integer                 :: nmatmp, nw0tmp, nwatmp
 real*8,     allocatable :: dmatmp(:), w0tmp(:), w1tmp(:), wkltmp(:), dkltmp(:)
 complex*16, allocatable :: zbmtmp(:), zw0tmp(:)
-logical                 :: lread_bcenter
+logical                 :: lread_bcenter, lread_dwp, lread_gammap
 !
 integer   , allocatable :: num_cb(:,:,:), num_cd(:,:,:), num_cgama(:,:,:)
 integer   , allocatable :: num_cb_sp(:,:,:,:), num_cd_sp(:,:,:,:), num_cgama_sp(:,:,:,:)
@@ -43,7 +43,7 @@ namelist / dfield5  / egate, ton_gate, toff_gate
 namelist / vgate    / gatetype, gpara1, gpara2, gpara3, gpara4
 namelist / dfield_hubbard / ldfield_hub, dfieldtype, dedot1, dedot2, tson, tsoff, gamadot
 namelist / bfield   / lbfield, dbfield, tbfield    ! B-field only applies to transient cases (turn-on)
-namelist / leadpara / lread_bcenter
+namelist / leadpara / lread_bcenter, lread_dwp, lread_gammap
 namelist / coupling / readcp, readmat, lrcmplx
 namelist / flux0    / megaflux, aoffL, aoffR, phioffL, phioffR, lafreq, lphifreq,        &
                       natype, nphitype, aoffT, phioffT,                                  &
@@ -53,7 +53,7 @@ namelist / wgrids   / nwfermi, nwocc, nwvir, ifmval, irange,                    
 namelist / specfunc / ispectral, egaul, egaur, esincl, esincr, chkcd, skipcorr,          &
                       chkcorr, chksgn, chkalf, chkorbs, chkorbsp, chkspin
 namelist / pcontour / lpcontour, nxpmin, nxpmax, nypmin, nypmax, tour, dpgrid
-namelist / band     / lband, nband, lband_same
+namelist / band     / lband, lband_orb, nband, lband_same, lband_same_spin
 namelist / spin3d   / lspin3d, lbfield3d, lbsite
 namelist / zfs      / lzfs, d_xx, d_yy, d_zz, d_xx_1, d_yy_1, d_zz_1, d_xx_2, d_yy_2, d_zz_2  ! zero-field splitting
 namelist / bathcorr / offcor, lspcor
@@ -146,14 +146,24 @@ if (lspcor) then
     call flush(6)
 end if
 !
+!
+if (offcor) then
+  nvar2 = norbs**2
+else
+  nvar2 = norbs
+end if
+!
 ! read specified reservoir spectral function if required
 !
 lband = .false.
+lband_orb = .false.
 lband_same = .true.
+lband_same_spin = .true.
 nband = 1
 rewind(5)
 read(5, band, end=122)
 122 continue
+if(lband_orb) lband=.true.
 if (lband) then
    if (nband .le. 0) then
       write(6,*)'evaluatepara: error! nband <= 0 found ', nband
@@ -164,61 +174,134 @@ if (lband) then
       stop
    end if
 !
-   allocate(band_coef(nband,nspin,nalf), band_cent(nband,nspin,nalf),  &
-            band_width(nband,nspin,nalf), STAT=istat)
+   if (.not. lband_orb) then
+      allocate(band_coef(nband,nspin,nalf), band_cent(nband,nspin,nalf),  &
+               band_width(nband,nspin,nalf), STAT=istat)
 !
 ! read right after the line of $band ... $end
 !
-   if (lband_same) then
-      do nk=1,nband
-         read(5,*,iostat=istat)band_coef(nk,1,1), band_width(nk,1,1), band_cent(nk,1,1)
-         if (istat .ne. 0) then
-            write(6,*)'evaluatapara: error reading band data, lband_same = ', lband_same
-            stop
-         end if
-      end do
-      do ni=1,nalf
-         do nj=1,nspin
-            if (.not. (ni .eq. 1 .and. nj .eq. 1)) then
-               band_coef (1:nband,ni,nj) = band_coef (1:nband,1,1)
-               band_width(1:nband,ni,nj) = band_width(1:nband,1,1)
-               band_cent (1:nband,ni,nj) = band_cent (1:nband,1,1)
+      if (lband_same) then
+         do nk=1,nband
+            read(5,*,iostat=istat)band_coef(nk,1,1), band_width(nk,1,1), band_cent(nk,1,1)
+            if (istat .ne. 0) then
+               write(6,*)'evaluatapara: error reading band data, lband_same = ', lband_same
+               stop
             end if
          end do
-      end do
-   else
-      do ni=1,nalf
-         do nj=1,nspin
-            do nk=1,nband
-               read(5,*,iostat=istat)band_coef(nk,nj,ni), band_width(nk,nj,ni), band_cent(nk,nj,ni)
-               if (istat .ne. 0) then
-                  write(6,*)'evaluatapara: error reading band data, lband_same = ', lband_same
-                  stop
+         do ni=1,nalf
+            do nj=1,nspin
+               if (.not. (ni .eq. 1 .and. nj .eq. 1)) then
+                  band_coef (1:nband,ni,nj) = band_coef (1:nband,1,1)
+                  band_width(1:nband,ni,nj) = band_width(1:nband,1,1)
+                  band_cent (1:nband,ni,nj) = band_cent (1:nband,1,1)
                end if
             end do
          end do
-      end do
-   end if
+      else
+         do ni=1,nalf
+            do nj=1,nspin
+               do nk=1,nband
+                  read(5,*,iostat=istat)band_coef(nk,nj,ni), band_width(nk,nj,ni), band_cent(nk,nj,ni)
+                  if (istat .ne. 0) then
+                     write(6,*)'evaluatapara: error reading band data, lband_same = ', lband_same
+                     stop
+                  end if
+               end do
+            end do
+         end do
+      end if
 !
 ! Note: bandwidth and linewidth are NOT scaled by hbar, but band_width and band_cent are scaled by hbar
 !
-   band_width(1:nband,1:nspin,1:nalf) = band_width(1:nband,1:nspin,1:nalf) / hbar
-   band_cent (1:nband,1:nspin,1:nalf) = band_cent (1:nband,1:nspin,1:nalf) / hbar
-   write(6,*)
-   write(6,*)'evaluatepara: reservoir spectral function specified by '
-   write(6,*)'evaluatepara: combination of Lorentzian functions      '
-   write(6,*)'evaluatepara: ialf, ispin, iband, coef, center, width  '
-   do ni=1,nalf
-      do nj=1,nspin
-         do nk=1,nband
-            write(6,519)ni, nj, nk, band_coef(nk,nj,ni), band_cent(nk,nj,ni)*hbar, band_width(nk,nj,ni)*hbar
+      band_width(1:nband,1:nspin,1:nalf) = band_width(1:nband,1:nspin,1:nalf) / hbar
+      band_cent (1:nband,1:nspin,1:nalf) = band_cent (1:nband,1:nspin,1:nalf) / hbar
+      write(6,*)
+      write(6,*)'evaluatepara: reservoir spectral function specified by '
+      write(6,*)'evaluatepara: combination of Lorentzian functions      '
+      write(6,*)'evaluatepara: ialf, ispin, iband, coef, center, width  '
+      do ni=1,nalf
+         do nj=1,nspin
+            do nk=1,nband
+               write(6,519)ni, nj, nk, band_coef(nk,nj,ni), band_cent(nk,nj,ni)*hbar, band_width(nk,nj,ni)*hbar
+            end do
          end do
       end do
-   end do
-   call flush(6)
+      call flush(6)
+   !
+   else 
+      lband_same = .false.
+      allocate(band_coef_orb(nband,nvar2,nspin,nalf), band_cent_orb(nband,nvar2,nspin,nalf),  &
+               band_width_orb(nband,nvar2,nspin,nalf), STAT=istat)
 !
+! read right after the line of $band ... $end
+!
+      if (lband_same_spin) then
+         if(nspin .ne. 2) then
+            write(6,*) 'evaluatapara: check your DoFs of spin, nspin=', nspin
+            stop
+         end if
+         do ni=1,nalf
+            do nm=1, nvar2
+               do nk=1,nband
+                  read(5,*,iostat=istat)&
+                  band_coef_orb(nk,nm,1,ni), &
+                  band_width_orb(nk,nm,1,ni), &
+                  band_cent_orb(nk,nm,1,ni)
+                  band_coef_orb(nk,nm,2,ni)=band_coef_orb(nk,nm,1,ni)
+                  band_width_orb(nk,nm,2,ni)=band_width_orb(nk,nm,1,ni)
+                  band_cent_orb(nk,nm,2,ni)=band_cent_orb(nk,nm,1,ni)
+                  if (istat .ne. 0) then
+                     write(6,*)'evaluatapara: error reading band data, lband_same = ', lband_same
+                     stop
+                  end if
+               end do
+            end do
+         end do
+      else
+         do ni=1,nalf
+            do nj=1,nspin
+               do nm=1, nvar2
+                  do nk=1,nband
+                     read(5,*,iostat=istat)&
+                     band_coef_orb(nk,nm,nj,ni), &
+                     band_width_orb(nk,nm,nj,ni), &
+                     band_cent_orb(nk,nm,nj,ni)
+                     if (istat .ne. 0) then
+                        write(6,*)'evaluatapara: error reading band data, lband_same = ', lband_same
+                        stop
+                     end if
+                  end do
+               end do
+            end do
+         end do
+      end if
+!
+! Note: bandwidth and linewidth are NOT scaled by hbar, but band_width and band_cent are scaled by hbar
+!
+      band_width_orb(1:nband,1:nvar2,1:nspin,1:nalf) = band_width_orb(1:nband,1:nvar2,1:nspin,1:nalf) / hbar
+      band_cent_orb (1:nband,1:nvar2,1:nspin,1:nalf) = band_cent_orb (1:nband,1:nvar2,1:nspin,1:nalf) / hbar
+      write(6,*)
+      write(6,*)'evaluatepara: reservoir spectral function specified by '
+      write(6,*)'evaluatepara: combination of Lorentzian functions      '
+      write(6,*)'evaluatepara: ialf, ispin, ivar, iband, coef, center, width  '
+      do ni=1,nalf
+         do nj=1,nspin
+            do nm=1, nvar2
+               do nk=1,nband
+                  write(6,5190)ni, nj, nm, nk, &
+                  band_coef_orb(nk,nm,nj,ni), &
+                  band_cent_orb(nk,nm,nj,ni)*hbar, &
+                  band_width_orb(nk,nm,nj,ni)*hbar
+               end do
+            end do
+         end do
+      end do
+      call flush(6)
+      !
+   end if
 end if
 519 format(I2, 1x, I2, 1x, I3, 1x, 3(e14.6e3, 1x))
+5190 format(I2, 1x, I2, 1x, I2, 1x, I3, 1x, 3(e14.6e3, 1x))
 !
 ! save nalf to malf
 !
@@ -242,10 +325,15 @@ end if
 ! read band center if needed
 !
 lread_bcenter = .false.
+lread_dwp = .false.
+lread_gammap = .false.
 rewind(5)
 read(5, leadpara, end=106)
 106 continue
 bcenter(1:malf,1:nspin) = 0.d0
+if (lread_dwp) then
+   lread_bcenter = .false.
+end if
 if (lread_bcenter) then
    read(5,*) ((bcenter(ni,nj), nj=1,nspin), ni=1,malf)
 end if
@@ -271,11 +359,11 @@ if (psdfff) then
 end if
 !
 lprony = .False.
-lprony_only_read = .False.
-lprony_spectra = .TRUE.
+lprony_only_read = .TRUE.
+lprony_spectra = .False.
 lfft = .False.
 nprony_real = 60
-nprony_imag = 60
+nprony_imag = 0
 nhankel = 3001
 tt_max_prony = 300.d0
 prony_alf = nalf
@@ -783,6 +871,28 @@ if (psfjob .and. .not. lprony) then
          write(6,*)'evaluatepara:     rpsf43 = ', rpsf43
          tpsf = tpsf43
          write(6,*)'evaluatepara:     tpsf43 = ', tpsf43
+     else if (itype_psf .eq. 44) then
+         bcenter(1:malf,1:nspin) = 0.d0
+         write(6,*)'evaluatepara: set bcenter=0 for psfjob=T and '
+         write(6,*)'evaluatepara:     itype_psf=44                '
+         nmats = npsf44
+         write(6,*)'evaluatepara: set nmats = ', npsf44
+         bandwidth(1:malf) = dinvbeta(1:malf) * rpsf44
+         write(6,*)'evaluatepara: set bandwidth = dinvbeta * rpsf44 '
+         write(6,*)'evaluatepara:     rpsf44 = ', rpsf44
+         tpsf = tpsf44
+         write(6,*)'evaluatepara:     tpsf44 = ', tpsf44
+     else if (itype_psf .eq. 45) then
+         bcenter(1:malf,1:nspin) = 0.d0
+         write(6,*)'evaluatepara: set bcenter=0 for psfjob=T and '
+         write(6,*)'evaluatepara:     itype_psf=45                '
+         nmats = npsf45
+         write(6,*)'evaluatepara: set nmats = ', npsf45
+         bandwidth(1:malf) = dinvbeta(1:malf) * rpsf45
+         write(6,*)'evaluatepara: set bandwidth = dinvbeta * rpsf45 '
+         write(6,*)'evaluatepara:     rpsf45 = ', rpsf45
+         tpsf = tpsf45
+         write(6,*)'evaluatepara:     tpsf45 = ', tpsf45
      else
         write(6,*)'evaluatepara: error! unknown itype_psf= ', itype_psf
         stop
@@ -806,6 +916,10 @@ if (lequileads) then
 end if
 if (lequileads) then
    if (lband) then
+      if (lband_orb) then
+         write(6,*)'evaluatepara: error! lband_orb = T is not compatible with lequileads'
+         stop
+      end if
       do ni=1,malf-1
          do nj=1,nspin
             do nk=1,nband
@@ -1252,12 +1366,6 @@ else
   stop
 end if
 !
-if (offcor) then
-  nvar2 = norbs2
-else
-  nvar2 = norbs
-end if
-!
 write(6,*)
 if (lvasp2heom) then
   write(6,*) 'evaluatepara: enter vasp to HEOM interface'
@@ -1551,7 +1659,8 @@ if (lprony) then
               rewind(10)
               read(10,'(a)') ch_tmp
               do nk=1, ntmp1
-                write(6,*) nk
+               ! write(6,'(4(I2,1x),2(e15.6e3,2x))') ni, nj, np, nm,&
+               ! dtmp1, dtmp2 
                 read(10,*) dtmp1, dtmp2
                 cb_tmp(nm,np,nk,nj,ni) = dcmplx(dtmp1,dtmp2)
               end do
@@ -1586,6 +1695,8 @@ if (lprony) then
               read(11,'(a)') ch_tmp
               do nk=1, ntmp1
                 read(11,*) dtmp1, dtmp2
+                !write(6,'(4(I2,1x),2(e15.6e3,2x))') ni, nj, np, nm,&
+                !dtmp1, dtmp2
                 cd_tmp(nm,np,nk,nj,ni) = dcmplx(dtmp1,dtmp2)
               end do
               close(11)
@@ -1614,14 +1725,28 @@ if (lprony) then
                  stop
               end if
               write(6,*) 'evaluatepara: number of rational cgama:', ntmp1
+              write(6,*) 'evaluatepara: Re[CB]   Im[CB]   RE[CD]   Im[CD]',&
+              '    Re[GAMA]    Im[GAMA]'
               !reading cgama
               rewind(12)
               read(12,'(a)') ch_tmp
               do nk=1, ntmp1
                 read(12,*) dtmp1, dtmp2
+                !write(6,'(4(I2,1x),2(e15.6e3,2x))') ni, nj, np, nm,&
+                !dtmp1, dtmp2
+                !write(6,'(6(e15.6e3,2x))') &
+                !dreal(cb_tmp(nm,np,nk,nj,ni)), diamg(cb_tmp(nm,np,nk,nj,ni)), &
+                !dreal(cd_tmp(nm,np,nk,nj,ni)), diamg(cd_tmp(nm,np,nk,nj,ni)), &
+                !dreal(cgama_tmp(nm,np,nk,nj,ni)), diamg(cgama_tmp(nm,np,nk,nj,ni))
                 cgama_tmp(nm,np,nk,nj,ni) = dcmplx(dtmp1,dtmp2)
               end do
               close(12)
+              do nk=1, ntmp1
+               write(6,'(6(e15.6e3,2x))') &
+               dreal(cb_tmp(nm,np,nk,nj,ni)), dimag(cb_tmp(nm,np,nk,nj,ni)), &
+               dreal(cd_tmp(nm,np,nk,nj,ni)), dimag(cd_tmp(nm,np,nk,nj,ni)), &
+               dreal(cgama_tmp(nm,np,nk,nj,ni)), dimag(cgama_tmp(nm,np,nk,nj,ni))
+              end do
             else
               write(6,*) 'evaluatepara: does not find input file ', title
               write(6,*) 'evaluatepara: please check input files'
@@ -1634,6 +1759,12 @@ if (lprony) then
       end do
     end do
   else
+    allocate(num_cb(nvar2,nalf,nsgn),&
+             num_cd(nvar2,nalf,nsgn),&
+             num_cgama(nvar2,nalf,nsgn))
+    num_cb = 0
+    num_cd = 0
+    num_cgama = 0
     ! check the longest array
     do ni=1, nsgn
       do nj=1, nalf
@@ -1749,8 +1880,10 @@ if (lprony) then
               rewind(10)
               read(10,'(a)') ch_tmp
               do nk=1, ntmp1
-                write(6,*) nk
+                !write(6,*) nk
                 read(10,*) dtmp1, dtmp2
+                !write(6,'(4(I2,1x),2(e15.6e3,2x))') ni, nj, np, nm,&
+                !dtmp1, dtmp2
                 cb_tmp(nm,1:nspin,nk,nj,ni) = dcmplx(dtmp1,dtmp2)
               end do
               close(10)
@@ -1784,6 +1917,8 @@ if (lprony) then
               read(11,'(a)') ch_tmp
               do nk=1, ntmp1
                 read(11,*) dtmp1, dtmp2
+                !write(6,'(4(I2,1x),2(e15.6e3,2x))') ni, nj, np, nm,&
+                !dtmp1, dtmp2
                 cd_tmp(nm,1:nspin,nk,nj,ni) = dcmplx(dtmp1,dtmp2)
               end do
               close(11)
@@ -1812,14 +1947,24 @@ if (lprony) then
                  stop
               end if
               write(6,*) 'evaluatepara: number of rational cgama:', ntmp1
+              write(6,*) 'evaluatepara: Re[CB]   Im[CB]   RE[CD]   Im[CD]',&
+              '    Re[GAMA]    Im[GAMA]'
               !reading cgama
               rewind(12)
               read(12,'(a)') ch_tmp
               do nk=1, ntmp1
                 read(12,*) dtmp1, dtmp2
+                !write(6,'(4(I2,1x),2(e15.6e3,2x))') ni, nj, np, nm,&
+                !dtmp1, dtmp2
                 cgama_tmp(nm,1:nspin,nk,nj,ni) = dcmplx(dtmp1,dtmp2)
               end do
               close(12)
+              do nk=1, ntmp1
+               write(6,'(6(e15.6e3,2x))') &
+               dreal(cb_tmp(nm,np,nk,nj,ni)), dimag(cb_tmp(nm,np,nk,nj,ni)), &
+               dreal(cd_tmp(nm,np,nk,nj,ni)), dimag(cd_tmp(nm,np,nk,nj,ni)), &
+               dreal(cgama_tmp(nm,np,nk,nj,ni)), dimag(cgama_tmp(nm,np,nk,nj,ni))
+              end do
             else
               write(6,*) 'evaluatepara: does not find input file ', title
               write(6,*) 'evaluatepara: please check input files'
@@ -2033,6 +2178,54 @@ allocate(dxip(nvar2,nspin,malf), STAT=istat)
 allocate(zxip(nvar2,nspin,malf), STAT=istat)
 allocate(zlwmat(norbs,norbs,nspin,malf), STAT=istat)
 !
+! read dwp and gammap
+!
+dwp = 0.d0
+gammap = 0.d0
+if (lread_dwp) then
+  rewind(5)
+  find_dwp:do
+    read(5, '(A120)', iostat=istat) buffer
+    if (istat .ne. 0) exit find_dwp
+    ntmp1 = index(buffer, 'find_dwp')
+    if (ntmp1 .gt. 0) then
+      read(5,*) (((dwp(ni,nj,nk), nk=1,malf), nj=1,nspin), ni=1,nvar2)
+      write(6,*)'evaluatepara: orbtial-specific bcenter(nvar2,nspin,malf) '
+      do ni=1, nvar2
+        do nj=1, nspin
+          do nk=1, nvar2
+            write(6,*) nk, nj, ni, dwp(ni,nj,nk)
+          end do
+        end do
+      end do
+      write(6,*)
+      exit find_dwp
+    end if
+  end do find_dwp
+end if
+!
+if (lread_gammap) then
+  rewind(5)
+  find_gammap:do
+    read(5, '(A120)', iostat=istat) buffer
+    if (istat .ne. 0) exit find_gammap
+    ntmp1 = index(buffer, 'find_gammap')
+    if (ntmp1 .gt. 0) then
+      read(5,*) (((gammap(ni,nj,nk), nk=1,malf), nj=1,nspin), ni=1,nvar2)
+      write(6,*)'evaluatepara: orbtial-specific bandwidth(nvar2,nspin,malf) '
+      do ni=1, nvar2
+        do nj=1, nspin
+          do nk=1, nvar2
+            write(6,*) nk, nj, ni, gammap(ni,nj,nk)
+          end do
+        end do
+      end do
+      write(6,*)
+      exit find_gammap
+    end if
+  end do find_gammap
+end if
+!
 ! calculate Matsubara poles / PFD poles
 !
 dpm(1) =  1.d0
@@ -2182,14 +2375,25 @@ if (ispectral .eq. 0) then  ! Detailed options for Lorentzian (Drude) type
     end do
   end if
 !
-  do nj=1,malf
-    do nk=1,nvar2
-      do nm=1,nspin
-        dwp(nk,nm,nj)    = bcenter(nj,nm)
-        gammap(nk,nm,nj) = bandwidth(nj)
+  if(.not. lread_dwp) then
+    do nj=1,malf
+      do nk=1,nvar2
+        do nm=1,nspin
+          dwp(nk,nm,nj)    = bcenter(nj,nm)
+        end do
       end do
     end do
-  end do
+  end if
+!
+  if(.not. lread_gammap) then
+    do nj=1,malf
+      do nk=1,nvar2
+        do nm=1,nspin
+          gammap(nk,nm,nj) = bandwidth(nj)
+        end do
+      end do
+    end do
+  end if
 !
 !if (offcor) then
 !    write(6,*)
@@ -2307,7 +2511,11 @@ do ni=1,ncor    ! using 1st reservoir information to sort
    kmats(ni) = ni
    if (ni .le. ndrude) then
       if (lband) then
-         dmemexp(ni) = band_width(ni,1,1) * hbar
+         if (lband_orb) then
+            dmemexp(ni) = band_width_orb(ni,1,1,1) * hbar
+         else
+            dmemexp(ni) = band_width(ni,1,1) * hbar
+         end if
       else
          if (ndrude .gt. 1) then
             write(6,*)'evaluatepara: error creating dmemexp'
@@ -2569,21 +2777,40 @@ if (lband) then
                   end if
                   !
                   if (np .le. ndrude) then
-                     cgama(nk,nm,np,nj,ni) = dcmplx( -band_width(np,nm,nj), dpm(ni) * band_cent(np,nm,nj) )
-                     if (lfermi_exact) then
-                        cb(nk,nm,np,nj,ni) = zxip(n2,nm,nj) * band_width(np,nm,nj) * band_coef(np,nm,nj) /             &
-                                             ( 1.d0 + cdexp(dbeta(nj) * hbar *                                         &
-                                             dcmplx(dpm(ni) * band_cent(np,nm,nj), band_width(np,nm,nj))) ) / hbar
-                        cd(nk,nm,np,nj,ni) = dconjg( zxip(n2t,nm,nj) * band_width(np,nm,nj) * band_coef(np,nm,nj) ) /  &
-                                             dconjg( 1.d0 + cdexp(dbeta(nj) * hbar *                                   &
-                                             dcmplx(dpm(nsgn+1-ni) * band_cent(np,nm,nj), band_width(np,nm,nj))) ) / hbar
+                     if (.not. lband_orb) then
+                        cgama(nk,nm,np,nj,ni) = dcmplx( -band_width(np,nm,nj), dpm(ni) * band_cent(np,nm,nj) )
+                        if (lfermi_exact) then
+                           cb(nk,nm,np,nj,ni) = zxip(n2,nm,nj) * band_width(np,nm,nj) * band_coef(np,nm,nj) /             &
+                                                ( 1.d0 + cdexp(dbeta(nj) * hbar *                                         &
+                                                dcmplx(dpm(ni) * band_cent(np,nm,nj), band_width(np,nm,nj))) ) / hbar
+                           cd(nk,nm,np,nj,ni) = dconjg( zxip(n2t,nm,nj) * band_width(np,nm,nj) * band_coef(np,nm,nj) ) /  &
+                                                dconjg( 1.d0 + cdexp(dbeta(nj) * hbar *                                   &
+                                                dcmplx(dpm(nsgn+1-ni) * band_cent(np,nm,nj), band_width(np,nm,nj))) ) / hbar
+                        else
+                           ctmp1 = dbeta(nj) * hbar * dcmplx(dpm(ni) * band_cent(np,nm,nj), band_width(np,nm,nj))
+                           call fermifunc(ni, nj, ctmp1, ctmp2)
+                           cb(nk,nm,np,nj,ni) = zxip(n2,nm,nj) * band_width(np,nm,nj) * band_coef(np,nm,nj) * ctmp2 / hbar
+                           ctmp1 = dbeta(nj) * hbar * dcmplx(dpm(nsgn+1-ni) * band_cent(np,nm,nj), band_width(np,nm,nj))
+                           call fermifunc(nsgn+1-ni, nj, ctmp1, ctmp2)
+                           cd(nk,nm,np,nj,ni) = dconjg(zxip(n2t,nm,nj) * band_width(np,nm,nj) * band_coef(np,nm,nj) * ctmp2) / hbar
+                        end if
                      else
-                        ctmp1 = dbeta(nj) * hbar * dcmplx(dpm(ni) * band_cent(np,nm,nj), band_width(np,nm,nj))
-                        call fermifunc(ni, nj, ctmp1, ctmp2)
-                        cb(nk,nm,np,nj,ni) = zxip(n2,nm,nj) * band_width(np,nm,nj) * band_coef(np,nm,nj) * ctmp2 / hbar
-                        ctmp1 = dbeta(nj) * hbar * dcmplx(dpm(nsgn+1-ni) * band_cent(np,nm,nj), band_width(np,nm,nj))
-                        call fermifunc(nsgn+1-ni, nj, ctmp1, ctmp2)
-                        cd(nk,nm,np,nj,ni) = dconjg(zxip(n2t,nm,nj) * band_width(np,nm,nj) * band_coef(np,nm,nj) * ctmp2) / hbar
+                        cgama(nk,nm,np,nj,ni) = dcmplx( -band_width_orb(np,nk,nm,nj), dpm(ni) * band_cent_orb(np,nk,nm,nj) )
+                        if (lfermi_exact) then
+                           cb(nk,nm,np,nj,ni) = zxip(n2,nm,nj) * band_width_orb(np,nk,nm,nj) * band_coef_orb(np,nk,nm,nj) /             &
+                                                ( 1.d0 + cdexp(dbeta(nj) * hbar *                                         &
+                                                dcmplx(dpm(ni) * band_cent_orb(np,nk,nm,nj), band_width_orb(np,nk,nm,nj))) ) / hbar
+                           cd(nk,nm,np,nj,ni) = dconjg( zxip(n2t,nm,nj) * band_width_orb(np,nk,nm,nj) * band_coef_orb(np,nk,nm,nj) ) /  &
+                                                dconjg( 1.d0 + cdexp(dbeta(nj) * hbar *                                   &
+                                                dcmplx(dpm(nsgn+1-ni) * band_cent_orb(np,nk,nm,nj), band_width_orb(np,nk,nm,nj))) ) / hbar
+                        else
+                           ctmp1 = dbeta(nj) * hbar * dcmplx(dpm(ni) * band_cent_orb(np,nk,nm,nj), band_width_orb(np,nk,nm,nj))
+                           call fermifunc(ni, nj, ctmp1, ctmp2)
+                           cb(nk,nm,np,nj,ni) = zxip(n2,nm,nj) * band_width_orb(np,nk,nm,nj) * band_coef_orb(np,nk,nm,nj) * ctmp2 / hbar
+                           ctmp1 = dbeta(nj) * hbar * dcmplx(dpm(nsgn+1-ni) * band_cent_orb(np,nk,nm,nj), band_width_orb(np,nk,nm,nj))
+                           call fermifunc(nsgn+1-ni, nj, ctmp1, ctmp2)
+                           cd(nk,nm,np,nj,ni) = dconjg(zxip(n2t,nm,nj) * band_width_orb(np,nk,nm,nj) * band_coef_orb(np,nk,nm,nj) * ctmp2) / hbar
+                        end if
                      end if
 !
                   else if (np .le. ndrude+nmats .and. nmats .gt. 0) then
@@ -2595,14 +2822,25 @@ if (lband) then
                      cb(nk,nm,np,nj,ni)    = czero
                      cd(nk,nm,np,nj,ni)    = czero
                      do nr=1,nband
-                        ctmp2 = (cppole(imats,ni) * dinvbeta(nj) / hbar - band_cent(nr,nm,nj))**2 +           &
-                                band_width(nr,nm,nj)**2
-                        ctmp3 = (cppole(imats,nsgn+1-ni) * dinvbeta(nj) / hbar - band_cent(nr,nm,nj))**2 +    &
-                                band_width(nr,nm,nj)**2
-                        cb(nk,nm,np,nj,ni) = cb(nk,nm,np,nj,ni) +                                             &
-                                             ctmp1 * band_width(nr,nm,nj)**2 * band_coef(nr,nm,nj) / ctmp2
-                        cd(nk,nm,np,nj,ni) = cd(nk,nm,np,nj,ni) + dconjg(                                     &
-                                             ctmp4 * band_width(nr,nm,nj)**2 * band_coef(nr,nm,nj) / ctmp3 )
+                        if (.not. lband_orb) then
+                           ctmp2 = (cppole(imats,ni) * dinvbeta(nj) / hbar - band_cent(nr,nm,nj))**2 +           &
+                                   band_width(nr,nm,nj)**2
+                           ctmp3 = (cppole(imats,nsgn+1-ni) * dinvbeta(nj) / hbar - band_cent(nr,nm,nj))**2 +    &
+                                   band_width(nr,nm,nj)**2
+                           cb(nk,nm,np,nj,ni) = cb(nk,nm,np,nj,ni) +                                             &
+                                                ctmp1 * band_width(nr,nm,nj)**2 * band_coef(nr,nm,nj) / ctmp2
+                           cd(nk,nm,np,nj,ni) = cd(nk,nm,np,nj,ni) + dconjg(                                     &
+                                                ctmp4 * band_width(nr,nm,nj)**2 * band_coef(nr,nm,nj) / ctmp3 )
+                        else
+                           ctmp2 = (cppole(imats,ni) * dinvbeta(nj) / hbar - band_cent_orb(nr,nk,nm,nj))**2 +           &
+                                   band_width_orb(nr,nk,nm,nj)**2
+                           ctmp3 = (cppole(imats,nsgn+1-ni) * dinvbeta(nj) / hbar - band_cent_orb(nr,nk,nm,nj))**2 +    &
+                                   band_width_orb(nr,nk,nm,nj)**2
+                           cb(nk,nm,np,nj,ni) = cb(nk,nm,np,nj,ni) +                                             &
+                                                ctmp1 * band_width_orb(nr,nk,nm,nj)**2 * band_coef_orb(nr,nk,nm,nj) / ctmp2
+                           cd(nk,nm,np,nj,ni) = cd(nk,nm,np,nj,ni) + dconjg(                                     &
+                                                ctmp4 * band_width_orb(nr,nk,nm,nj)**2 * band_coef_orb(nr,nk,nm,nj) / ctmp3 )
+                        end if
                      end do
                   else
 ! no other possibilities
@@ -3607,7 +3845,13 @@ else
      do ni=1,nalf
         do nj=1,nspin
            do nk=1,nband
-              yshft0 = min(yshft0, band_width(nk,nj,ni) * 5.d-1 * hbar)
+              if (.not. lband_orb) then
+                 yshft0 = min(yshft0, band_width(nk,nj,ni) * 5.d-1 * hbar)
+              else
+                 do nm=1,nvar2
+                    yshft0 = min(yshft0, band_width_orb(nk,nm,nj,ni) * 5.d-1 * hbar)
+                 end do
+              end if
            end do
         end do
      end do

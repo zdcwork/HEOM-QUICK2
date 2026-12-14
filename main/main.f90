@@ -84,7 +84,8 @@ include '../include/common'
 !  78          ham_sys.data          yes        saved the system Hamiltonlian
 !  79          res_corr.data         yes        saved the results of spectral decomposition schemes for time-domain bath correlation functions.
 !  80          RDO_and_ADO.data      yes        saved the nonzero elements of reduced system density operator and 1st-ADOs for stationary calculation
-!  81          RDO_td.data           yes        saved reduced system density at any time
+!  81          RDO_td_re.data        yes        saved real part of reduced system density at any time
+!  82          RDO_td_im.data        yes        saved imag part of reduced system density at any time
 !                                               if you need all ADOs, change 'do itier=1,2' to 'do itier=1,ntier0'
 !!!!!  ./tools/read_output_para/ directory has the python programs to read the above output files     !!!!!
 !------------------------------------------------------------------------------------
@@ -135,7 +136,7 @@ namelist / inifield / lfld
 namelist / debug    / lchkado, itierchk, inumchk, lchkmm, idiffchk, lchksame, lchkbig, dchkbig, nchkcount, nchklong, lchksparse, lchkdos, lchkbigado, loutput
 namelist / tdjob    / tdmethod
 namelist / jobinfo  / mfdjob, pfdjob, psdjob, psdlor, psdfff, psfjob, lscale, lsymlor, lsdraw, lsparse, &
-                      ltrun_der, lsimple, lwalf, lscreen, lanahs, lspdhs, itype_fff, itype_psf 
+                      ltrun_der, lsimple, lwalf, lscreen, lanahs, lspdhs, lspaini, itype_fff, itype_psf
 namelist / diffdecomp / ldiff_spe_dec, ldiff_spe_dec_sp
 namelist / filter   / lfilter, nfilter, nfilter_count, nfilter_long
 namelist / dos      / ldos, iorbs_dos, ispin_dos, dt_dos, tmax_dos, ljw_dos, lfreq_dos, lread_dos, freq_dos, maxit_dos, crit_dos
@@ -175,6 +176,7 @@ psfjob    = .false.
 lscreen   = .false.
 lanahs    = .true.  
 lspdhs    = .false.
+lspaini   = .false.
 itype_fff = 1
 itype_psf = 1
 ldiff_spe_dec    = .false.
@@ -182,6 +184,10 @@ ldiff_spe_dec_sp = .false.
 rewind(5)
 read(5, jobinfo, end=111)
 111 continue
+if (lspaini .and. .not. lsparse) then
+   write(6,*)'main: error! lspaini=T requires lsparse=T '
+   stop
+end if
 !
 ! 预读 diffdecomp 开关。此处只读取两个逻辑量，用于决定是否放宽全局谱分解互斥检查；
 ! 每个电极的 scheme 行必须等 evaluatepara_diff 读完 nalf 后再解析。
@@ -800,6 +806,14 @@ if (lsparse) then
    write(6,*)
    write(6,*)'main:   SPARSE MODE is turned on  '
    call flush(6)
+   if (lspaini) then
+      write(6,*)'main: lspaini=T, include initial rho in the sparsity of all tiers '
+      if (init .eq. 7) then
+         write(6,*)'main: error! init=7 uses a separate perturbative initial state '
+         stop
+      end if
+      call read_spaini(init)
+   end if
    call prelude_spa
 end if
 !
@@ -947,6 +961,10 @@ else
    stop
 end if
 call flush(6)
+!
+! Preserve the explicit initial state when analyzing the Hamiltonian.
+!
+if (lspaini) lreadi = .true.
 !
 ! make ground state Hamiltonian
 !
@@ -1120,8 +1138,14 @@ if (lsparse) then
    end if
    if (igroundsteady .eq. 0 .or. igroundsteady .eq. 1) then
       rewind(51)
-      write(51)norbs, nspin, ncor, ntier0, nalf
-      write(51)nunk
+      if (lspaini) then
+         write(51)norbs, nspin, ncor, -ntier0, nalf
+         write(51)nunk
+         call spaini_layout(51, 2)
+      else
+         write(51)norbs, nspin, ncor, ntier0, nalf
+         write(51)nunk
+      end if
       do lni=1,nunk
          nnz = nnz_spa(lni)
          lnj = ind_spa(lni)
@@ -1222,8 +1246,10 @@ open(unit=28, file='rhodiag.data', status='unknown')
 rewind(28)
 open(unit=29, file='rhotime.data', form='formatted', status='unknown')
 rewind(29)
-open(unit=81, file='RDO_td.data', status='unknown')
+open(unit=81, file='RDO_td_re.data', status='unknown')
 rewind(81)
+open(unit=82, file='RDO_td_im.data', status='unknown')
+rewind(82)
 open(unit=33, file='poccdetail.data', status='unknown')
 rewind(33)
 if (lbfield .and. nspin .gt. 1) then
@@ -1493,6 +1519,7 @@ if (tdmethod .eq. 0) then
        write(16,518)tt, eshift(1,1), occu
        write(28,518)tt, (dble(rhosys(ni,ni)), ni=1,nrho)
        write(81,514)tt, ((dble (rhosys(ni,nj)), ni=1,nrho), nj=1,nrho)
+       write(82,514)tt, ((dimag (rhosys(ni,nj)), ni=1,nrho), nj=1,nrho)
        if (lchkado) then
          write(30,518)tt, ((dble(rho(ni,nj,nfirst(itierchk)+inumchk)), ni=1,nrho), nj=1,nrho), &
                          ((dimag(rho(ni,nj,nfirst(itierchk)+inumchk)), ni=1,nrho), nj=1,nrho)
@@ -1508,6 +1535,7 @@ if (tdmethod .eq. 0) then
        write(13,518)tt*dunitt, (eshift(ialf,1), ialf=1,nalf), (jleads(ialf)*dunitj, ialf=1,nalf), occu
        write(16,518)tt, (eshift(ialf,1), ialf=1,nalf), occu
        write(81,514)tt, ((dble (rhosys(ni,nj)), ni=1,nrho), nj=1,nrho)
+       write(82,514)tt, ((dimag (rhosys(ni,nj)), ni=1,nrho), nj=1,nrho)
     end if
   else
     if (nalf .eq. 1) then
@@ -1517,6 +1545,7 @@ if (tdmethod .eq. 0) then
        write(16,518)tt, eshift(1,1), occu, occd, occ
        write(28,518)tt, (dble(rhosys(ni,ni)), ni=1,nrho)
        write(81,514)tt, ((dble (rhosys(ni,nj)), ni=1,nrho), nj=1,nrho)
+       write(82,514)tt, ((dimag (rhosys(ni,nj)), ni=1,nrho), nj=1,nrho)
        if (lchkado) then
          write(30,518)tt, ((dble(rho(ni,nj,nfirst(itierchk)+inumchk)), ni=1,nrho), nj=1,nrho), &
                          ((dimag(rho(ni,nj,nfirst(itierchk)+inumchk)), ni=1,nrho), nj=1,nrho)
@@ -1527,12 +1556,14 @@ if (tdmethod .eq. 0) then
                     (jleft+jright)*dunitj, occu, occd, occ
        write(16,518)tt, eshift(1,1), eshift(2,1), occu, occd, occ
        write(81,514)tt, ((dble (rhosys(ni,nj)), ni=1,nrho), nj=1,nrho)
+       write(82,514)tt, ((dimag (rhosys(ni,nj)), ni=1,nrho), nj=1,nrho)
     else  ! multi-leads
        write (6,518)tt, (jt(ialf,1), jt(ialf,2), ialf=1,nalf), occu, occd, cpu4-cpu3
        write(13,518)tt*dunitt, (eshift(ialf,1), eshift(ialf,2), ialf=1,nalf),                  &
                     (jt(ialf,1)*dunitj, jt(ialf,2)*dunitj, ialf=1,nalf), occu, occd, occ
        write(16,518)tt, (eshift(ialf,1), eshift(ialf,2), ialf=1,nalf), occu, occd, occ
        write(81,514)tt, ((dble (rhosys(ni,nj)), ni=1,nrho), nj=1,nrho)
+       write(82,514)tt, ((dimag (rhosys(ni,nj)), ni=1,nrho), nj=1,nrho)
     end if
   end if
   write(72,518)tt, esys*hbar, esb*hbar, etot*hbar
@@ -1579,6 +1610,7 @@ if (tdmethod .eq. 0) then
   call flush(72)
   call flush(28)
   call flush(81)
+  call flush(82)
   call flush(33)
   if (lchkado) call flush(30)
   if (lspin3d) then
@@ -1642,6 +1674,7 @@ close(16)
 close(72)
 close(28)
 close(81)
+close(82)
 close(29)
 close(33)
 if (lbfield .and. nspin .gt. 1) close(43)
@@ -1705,8 +1738,14 @@ if (lsparse) then
       open(unit=50, file='rho_spa_td.sav', form='binary', status='unknown')
    end if
    rewind(50)
-   write(50)norbs, nspin, ncor, ntier0, nalf
-   write(50)nunk
+   if (lspaini) then
+      write(50)norbs, nspin, ncor, -ntier0, nalf
+      write(50)nunk
+      call spaini_layout(50, 2)
+   else
+      write(50)norbs, nspin, ncor, ntier0, nalf
+      write(50)nunk
+   end if
    do lni=1,nunk
       nnz = nnz_spa(lni)
       lnj = ind_spa(lni)

@@ -106,6 +106,7 @@ else
    stop
 end if
 !
+if (lspaini .and. (itimes .eq. 1 .or. lhf)) call check_spaini_hs(cmtmp3)
 if (itimes .eq. 1) then
     if (lad) call prepare_ad
 end if

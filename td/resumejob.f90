@@ -59,7 +59,10 @@ if (iop .eq. 1) then   ! read
 !
   if (lsparse) then
      read(23)lni
-     if (lni .ne. lunk_spa) then
+     if (lspaini .and. lni .eq. -lunk_spa) then
+        call spaini_layout(23, 1)
+        lni = -lni
+     else if (lspaini .or. lni .ne. lunk_spa) then
         write(6,*)
         write(6,*)'resumejob: error! bad TAPE.resume to read 3! '
         write(6,*)lni, lunk_spa
@@ -68,6 +71,7 @@ if (iop .eq. 1) then   ! read
      do lni=1,lunk_spa
         read(23)rho_spa(lni)
      end do
+     if (lspaini) call refresh_rhosys_spa
   else
      do lni=1,nunk
         read(23)((rho(ni,nj,lni), ni=1,nrho), nj=1,nrho)
@@ -91,7 +95,12 @@ else if (iop .eq. 2) then ! write
      write(23)npade_hb, ndrude_hb, nmode_hb, itype_hb
   end if
   if (lsparse) then
-     write(23)lunk_spa
+     if (lspaini) then
+        write(23)-lunk_spa
+        call spaini_layout(23, 2)
+     else
+        write(23)lunk_spa
+     end if
      do lni=1,lunk_spa
         write(23)rho_spa(lni)
      end do

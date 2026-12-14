@@ -26,6 +26,7 @@ complex*16, save, allocatable :: cvaltd_hsys(:)
 ! sparse representation of all ADOs
 !
 integer*8                     :: lunk_spa 
+integer,    save, allocatable :: icharge_spa(:)    ! conserved occupation labels of system states
 integer,    save, allocatable :: nnz_spa(:)
 integer*8,  save, allocatable :: ind_spa(:)
 integer,    save, allocatable :: irow_spa(:), icol_spa(:)

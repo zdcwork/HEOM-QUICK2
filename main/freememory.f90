@@ -47,6 +47,7 @@ if (.not. lsparse) then
    deallocate(rho, STAT=istat)
 end if
 if (allocated(rhodiag)) deallocate(rhodiag, STAT=istat)
+if (allocated(rhoini)) deallocate(rhoini, STAT=istat)
 !
 deallocate(hs, dhs, rsdm, rhosys, STAT=istat)
 deallocate(indextable, STAT=istat)
@@ -129,7 +130,11 @@ if (psdfff) then
 end if
 !
 if (lband) then
-   deallocate(band_coef, band_cent, band_width, STAT=istat)
+   if (.not. lband_orb) then
+      deallocate(band_coef, band_cent, band_width, STAT=istat)
+   else
+      deallocate(band_coef_orb, band_cent_orb, band_width_orb, STAT=istat)
+   end if
 end if
 !
 if (lspin3d) then
@@ -140,6 +145,7 @@ end if
 if (lsparse) then
    deallocate(ams_spa, ia_spa, ja_spa, STAT=istat)
    deallocate(irow_hsys, icol_hsys, cval_hsys, STAT=istat)
+   if (allocated(icharge_spa)) deallocate(icharge_spa, STAT=istat)
    deallocate(ind_spa, nnz_spa, STAT=istat)
    deallocate(irow_spa, icol_spa, rho_spa, STAT=istat)
 end if

@@ -89,6 +89,7 @@ if (lhf) then
 end if
 call calcdhs(tt, cmtmp1)
 cmtmp3(1:nrho,1:nrho) = hs(1:nrho,1:nrho) + dhs(1:nrho,1:nrho)
+if (lspaini .and. (itimes .eq. 1 .or. .not. fixdot .or. lhf)) call check_spaini_hs(cmtmp3)
 !
 do ispin=1,nspin
   call getengyshift(tt, 1, ispin, eshift(1,ispin))

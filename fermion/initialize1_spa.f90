@@ -28,6 +28,13 @@ end do
 call flush(6)
 !
 allocate(rsdm(norbs,norbs,nspin), STAT=istat)
+if (lspaini) then
+   rho_spa = czero
+   lni = ind_spa(1)
+   nnz = nnz_spa(1)
+   call zmat_extract_coo(nnz, irow_spa(lni), icol_spa(lni), rho_spa(lni), rhoini, nrho, nrho, nrho)
+   goto 200
+end if
 !
 rho_spa(1)          = cunity
 rho_spa(2:lunk_spa) = czero
@@ -195,7 +202,7 @@ end if
 if (grandom) then
    call init_random_seed()
    rho_spa(1:lunk_spa) = czero
-   do lni=ind_spa(1),ind_spa(1)+nnz_spa(1),1
+   do lni=ind_spa(1),ind_spa(1)+nnz_spa(1)-1,1
       if (irow_spa(lni) .eq. icol_spa(lni)) then
          rho_spa(lni) = cunity / dble(nrho)
       else
@@ -232,7 +239,7 @@ if (lreadini) then
          write(6,*)'initialize1_spa: error! rho is not hermitian ', dtmp1
          stop
       end if
-      do lni=ind_spa(1),ind_spa(1)+nnz_spa(1),1
+      do lni=ind_spa(1),ind_spa(1)+nnz_spa(1)-1,1
          rho_spa(lni) = cmat1(irow_spa(lni), icol_spa(lni))
       end do
    else if (lreadmat) then
@@ -259,7 +266,7 @@ if (lreadini) then
          write(6,*)'initialize1_spa: error! rho is not hermitian ', dtmp1
          stop
       end if
-      do lni=ind_spa(1),ind_spa(1)+nnz_spa(1),1
+      do lni=ind_spa(1),ind_spa(1)+nnz_spa(1)-1,1
          rho_spa(lni) = cmat1(irow_spa(lni), icol_spa(lni))
       end do
    else
@@ -268,7 +275,7 @@ if (lreadini) then
       write(6,*)'initialize1_spa: ', (rhodiag(ni), ni=1,nrho)
       call flush(6)
       rho_spa = czero
-      do lni=ind_spa(1),ind_spa(1)+nnz_spa(1),1
+      do lni=ind_spa(1),ind_spa(1)+nnz_spa(1)-1,1
          if (irow_spa(lni) .eq. icol_spa(lni)) then
             rho_spa(lni) = dcmplx(rhodiag(irow_spa(lni)), 0.d0)
          end if
@@ -277,8 +284,8 @@ if (lreadini) then
 endif
 !
 deallocate(cmat1, STAT=istat)
-
 !
+200 continue
 lni = ind_spa(1)
 nnz = nnz_spa(1)
 call zmat_herm_coo('u', nnz, rho_spa(lni), irow_spa(lni), icol_spa(lni), cmtmp1, nrho, nrho)

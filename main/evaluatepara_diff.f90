@@ -26,7 +26,7 @@ complex*16              :: ctmp1, ctmp2, ctmp3, ctmp4, ctmp5, ctmp6, ctmp7, ctmp
 integer                 :: nmatmp, nw0tmp, nwatmp
 real*8,     allocatable :: dmatmp(:), w0tmp(:), w1tmp(:), wkltmp(:), dkltmp(:)
 complex*16, allocatable :: zbmtmp(:), zw0tmp(:)
-logical                 :: lread_bcenter
+logical                 :: lread_bcenter, lread_dwp, lread_gammap
 !
 integer   , allocatable :: num_cb(:,:,:), num_cd(:,:,:), num_cgama(:,:,:)
 integer   , allocatable :: num_cb_sp(:,:,:,:), num_cd_sp(:,:,:,:), num_cgama_sp(:,:,:,:)
@@ -49,7 +49,7 @@ namelist / dfield5  / egate, ton_gate, toff_gate
 namelist / vgate    / gatetype, gpara1, gpara2, gpara3, gpara4
 namelist / dfield_hubbard / ldfield_hub, dfieldtype, dedot1, dedot2, tson, tsoff, gamadot
 namelist / bfield   / lbfield, dbfield, tbfield    ! B-field only applies to transient cases (turn-on)
-namelist / leadpara / lread_bcenter
+namelist / leadpara / lread_bcenter, lread_dwp, lread_gammap 
 namelist / coupling / readcp, readmat, lrcmplx
 namelist / flux0    / megaflux, aoffL, aoffR, phioffL, phioffR, lafreq, lphifreq,        &
                       natype, nphitype, aoffT, phioffT,                                  &
@@ -346,10 +346,15 @@ end if
 ! read band center if needed
 !
 lread_bcenter = .false.
+lread_dwp = .false.
+lread_gammap = .false.
 rewind(5)
 read(5, leadpara, end=106)
 106 continue
 bcenter(1:malf,1:nspin) = 0.d0
+if (lread_dwp) then
+   lread_bcenter = .false.
+end if
 if (lread_bcenter) then
    read(5,*) ((bcenter(ni,nj), nj=1,nspin), ni=1,malf)
 end if
@@ -889,6 +894,28 @@ if (psfjob .and. .not. lprony) then
          write(6,*)'evaluatepara:     rpsf43 = ', rpsf43
          tpsf = tpsf43
          write(6,*)'evaluatepara:     tpsf43 = ', tpsf43
+     else if (itype_psf .eq. 44) then
+         bcenter(1:malf,1:nspin) = 0.d0
+         write(6,*)'evaluatepara: set bcenter=0 for psfjob=T and '
+         write(6,*)'evaluatepara:     itype_psf=44                '
+         nmats = npsf44
+         write(6,*)'evaluatepara: set nmats = ', npsf44
+         bandwidth(1:malf) = dinvbeta(1:malf) * rpsf44
+         write(6,*)'evaluatepara: set bandwidth = dinvbeta * rpsf44 '
+         write(6,*)'evaluatepara:     rpsf44 = ', rpsf44
+         tpsf = tpsf44
+         write(6,*)'evaluatepara:     tpsf44 = ', tpsf44
+     else if (itype_psf .eq. 45) then
+         bcenter(1:malf,1:nspin) = 0.d0
+         write(6,*)'evaluatepara: set bcenter=0 for psfjob=T and '
+         write(6,*)'evaluatepara:     itype_psf=45                '
+         nmats = npsf45
+         write(6,*)'evaluatepara: set nmats = ', npsf45
+         bandwidth(1:malf) = dinvbeta(1:malf) * rpsf45
+         write(6,*)'evaluatepara: set bandwidth = dinvbeta * rpsf45 '
+         write(6,*)'evaluatepara:     rpsf45 = ', rpsf45
+         tpsf = tpsf45
+         write(6,*)'evaluatepara:     tpsf45 = ', tpsf45
      else
         write(6,*)'evaluatepara: error! unknown itype_psf= ', itype_psf
         stop
@@ -1774,6 +1801,8 @@ if (lprony .or. ldiff_any_read) then
     ! check the longest array
     do ni=1, nsgn
       do nj=1, nalf
+        ! diff 模式下只读取 scheme=read/lprony 的电极；其他电极按自己的公式生成。
+        if (ldiff_any_read .and. .not. (ncount_scheme(nj) .eq. 7 .or. ncount_scheme(nj) .eq. 9)) cycle
         !do np=1, nspin
           do nm=1, nvar2
             write(6,'(" evaluatepara: isgn",I2," ialf",I2," iorbs",I2)') ni,nj,nm
@@ -2188,6 +2217,54 @@ allocate(dxip(nvar2,nspin,malf), STAT=istat)
 allocate(zxip(nvar2,nspin,malf), STAT=istat)
 allocate(zlwmat(norbs,norbs,nspin,malf), STAT=istat)
 !
+! read dwp and gammap
+!
+dwp = 0.d0
+gammap = 0.d0
+if (lread_dwp) then
+  rewind(5)
+  find_dwp:do
+    read(5, '(A120)', iostat=istat) buffer
+    if (istat .ne. 0) exit find_dwp
+    ntmp1 = index(buffer, 'find_dwp')
+    if (ntmp1 .gt. 0) then
+      read(5,*) (((dwp(ni,nj,nk), nk=1,malf), nj=1,nspin), ni=1,nvar2)
+      write(6,*)'evaluatepara: orbtial-specific bcenter(nvar2,nspin,malf) '
+      do ni=1, nvar2
+        do nj=1, nspin
+          do nk=1, nvar2
+            write(6,*) nk, nj, ni, dwp(ni,nj,nk)
+          end do
+        end do
+      end do
+      write(6,*)
+      exit find_dwp
+    end if
+  end do find_dwp
+end if
+!
+if (lread_gammap) then
+  rewind(5)
+  find_gammap:do
+    read(5, '(A120)', iostat=istat) buffer
+    if (istat .ne. 0) exit find_gammap
+    ntmp1 = index(buffer, 'find_gammap')
+    if (ntmp1 .gt. 0) then
+      read(5,*) (((gammap(ni,nj,nk), nk=1,malf), nj=1,nspin), ni=1,nvar2)
+      write(6,*)'evaluatepara: orbtial-specific bandwidth(nvar2,nspin,malf) '
+      do ni=1, nvar2
+        do nj=1, nspin
+          do nk=1, nvar2
+            write(6,*) nk, nj, ni, gammap(ni,nj,nk)
+          end do
+        end do
+      end do
+      write(6,*)
+      exit find_gammap
+    end if
+  end do find_gammap
+end if
+!
 ! calculate Matsubara poles / PFD poles
 !
 dpm(1) =  1.d0
@@ -2368,14 +2445,34 @@ if (ispectral .eq. 0) then  ! Detailed options for Lorentzian (Drude) type
     end do
   end if
 !
-  do nj=1,malf
-    do nk=1,nvar2
-      do nm=1,nspin
-        dwp(nk,nm,nj)    = bcenter(nj,nm)
-        gammap(nk,nm,nj) = bandwidth(nj)
+  if(.not. lread_dwp) then
+    do nj=1,malf
+      do nk=1,nvar2
+        do nm=1,nspin
+          dwp(nk,nm,nj)    = bcenter(nj,nm)
+        end do
       end do
     end do
-  end do
+  end if
+! 
+  if(.not. lread_gammap) then
+    do nj=1,malf
+      do nk=1,nvar2
+        do nm=1,nspin
+          gammap(nk,nm,nj) = bandwidth(nj)
+        end do
+      end do
+    end do
+  end if
+!
+!  do nj=1,malf
+!    do nk=1,nvar2
+!      do nm=1,nspin
+!        dwp(nk,nm,nj)    = bcenter(nj,nm)
+!        gammap(nk,nm,nj) = bandwidth(nj)
+!      end do
+!    end do
+!  end do
 !
 !if (offcor) then
 !    write(6,*)
@@ -2810,7 +2907,7 @@ if (lband) then
 ! Keep the rectangular drawer layout, but make unused per-lead slots inert.
                      cb(nk,nm,np,nj,ni) = czero
                      cd(nk,nm,np,nj,ni) = czero
-                     cgama(nk,nm,np,nj,ni) = dcmplx(-1.d30, 0.d0)
+                     cgama(nk,nm,np,nj,ni) = dcmplx(-1.d10, 0.d0)
                   else
                      write(6,*)'evaluatepara_diff: unsupported lband decomposition.'
                      write(6,*)'evaluatepara_diff: lead, scheme, correlation index = ', &
@@ -2858,7 +2955,7 @@ if (ispectral .eq. 0) then
               else
                 cb(nk,nm,np,nj,ni) = czero
                 cd(nk,nm,np,nj,ni) = czero
-                cgama(nk,nm,np,nj,ni) = dcmplx(-1.d30, 0.d0)
+                cgama(nk,nm,np,nj,ni) = dcmplx(-1.d10, 0.d0)
               end if
               cycle
             end if
@@ -2878,7 +2975,7 @@ if (ispectral .eq. 0) then
               else
                 cb(nk,nm,np,nj,ni) = czero
                 cd(nk,nm,np,nj,ni) = czero
-                cgama(nk,nm,np,nj,ni) = dcmplx(-1.d30, 0.d0)
+                cgama(nk,nm,np,nj,ni) = dcmplx(-1.d10, 0.d0)
               end if
               cycle
             end if
@@ -2886,7 +2983,7 @@ if (ispectral .eq. 0) then
             if (np .gt. ncor_alf(nj)) then
               cb(nk,nm,np,nj,ni) = czero
               cd(nk,nm,np,nj,ni) = czero
-              cgama(nk,nm,np,nj,ni) = dcmplx(-1.d30, 0.d0)
+              cgama(nk,nm,np,nj,ni) = dcmplx(-1.d10, 0.d0)
               cycle
             end if
             if (np .le. ndrude) then

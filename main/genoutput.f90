@@ -79,7 +79,7 @@ write(6,1000)date(7:8),date(5:6),date(1:4),time(1:2),time(3:4),time(5:6)
 !
 1000 format(/,' Job started on ', /,                                     &
             ' ',A2,"/",A2,"/",A4,"  ",A2,":",A2,":",A2,/)
-1001 format(15x, 'VERSION', 2x, f8.3)
+1001 format(15x, 'VERSION', 2x, f8.2)
 !
 write(6,*)
 write(6,*)'genoutput: original input file ========================================> '

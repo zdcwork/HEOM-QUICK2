@@ -15,7 +15,11 @@ zout = czero
 !
 if (lband) then
    ctmp1 = zfreq / hbar
-   call calc_spectral_band(ispin, ialf, ctmp1, ctmp2)
+   if (.not. lband_orb) then
+      call calc_spectral_band(ispin, ialf, ctmp1, ctmp2)
+   else
+      call calc_spectral_band_orb(ispin, ialf, iorbs, ctmp1, ctmp2)
+   end if
    zout = zlwmat(iorbs,iorbs2,ispin,ialf) * ctmp2
    return 
 end if

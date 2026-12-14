@@ -18,6 +18,7 @@ logical                 :: lsame, lexist, lexist1, lexist2, ltmp1, ltmp2, ltmp3,
 integer,    allocatable    :: nvec1(:), nvec2(:)
 complex*16, allocatable     :: cvec1(:)
  
+ if (lspaini) goto 101
  nrho2 = nrho**2
  lexist = .false.
  inquire(file='sparse_index.data', exist=lexist1, err=999)   ! unit = 52

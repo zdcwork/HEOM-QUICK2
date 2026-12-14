@@ -20,6 +20,28 @@ end subroutine calc_spectral_band
 
 !---------------
 
+subroutine calc_spectral_band_orb(ispin, ialf, iorbs, cin, cout)
+use matmod
+implicit none
+include "../include/sizes"
+include "../include/common"
+!
+! evaluate reservoir spectral function of multiple Lorentzian functions
+! enter only for lband = .true.
+!
+integer    :: ispin, ialf, iorbs, ni
+complex*16 :: cin, cout
+!
+cout = czero
+do ni=1,nband
+   cout = cout + band_coef_orb(ni,iorbs,ispin,ialf) * band_width_orb(ni,iorbs,ispin,ialf)**2 /     &
+          ( (cin - band_cent_orb(ni,iorbs,ispin,ialf))**2 + band_width_orb(ni,iorbs,ispin,ialf)**2 )
+end do
+!
+end subroutine calc_spectral_band_orb
+
+!---------------
+
 subroutine zxip_band(malf)
 use matmod
 use tmpmatmod

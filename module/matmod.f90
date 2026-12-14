@@ -33,6 +33,7 @@ complex*16, save, allocatable :: cval_ams(:,:,:), zamsall(:,:,:,:)
 !
 logical                       :: lreadini, lreadmat, lreadfile
 real*8,     save, allocatable :: rhodiag(:)
+complex*16, save, allocatable :: rhoini(:,:)              ! initial RDM before sparse storage is allocated
 complex*16, save, allocatable :: znms(:,:,:,:)           ! occupancy operators
 !
 ! rk4 memory
@@ -176,11 +177,19 @@ real*8                        :: tbfield                 ! turn on time for B-fi
 !
 ! Lorentzian fitting for reservoir spectral function (not residual)
 ! 
-logical                       :: lband, lband_same
+logical                       :: lband, lband_same, lband_orb, lband_same_spin
 integer                       :: nband
 real*8,     save, allocatable :: band_coef(:,:,:), band_cent(:,:,:), band_width(:,:,:)   ! (nband, nspin, malf)
                                                          ! band_cent and band_width are of dimension of energy 
                                                          ! band_coef is dimensionless 
+real*8,     save, allocatable :: band_coef_orb(:,:,:,:)
+real*8,     save, allocatable :: band_cent_orb(:,:,:,:)
+real*8,     save, allocatable :: band_width_orb(:,:,:,:) ! (nband, nvar2, nspin, malf)
+                                                         ! band_cent and
+                                                         ! band_width are of
+                                                         ! dimension of energy 
+                                                         ! band_coef is
+                                                         ! dimensionless 
 !
 ! 3d spin
 !

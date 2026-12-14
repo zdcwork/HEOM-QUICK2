@@ -447,6 +447,26 @@ else if (itype_psf .eq. 43) then
     do isgn=1,msgn
        zpole(1:mpole,isgn) = dcmplx(gamar_psf43(1:mpole), gamai_psf43(1:mpole))
     end do
+else if (itype_psf .eq. 44) then
+    if (mpole .ne. npsf44) then
+        write(6,*)'zpout_psf: error! mpole != npsf44 found '
+        write(6,*)mpole, npsf44
+        stop
+    end if
+    zcoef(1:mpole) = dcmplx(coefr_psf44(1:mpole), coefi_psf44(1:mpole))
+    do isgn=1,msgn
+       zpole(1:mpole,isgn) = dcmplx(gamar_psf44(1:mpole), gamai_psf44(1:mpole))
+    end do
+else if (itype_psf .eq. 45) then
+    if (mpole .ne. npsf45) then
+        write(6,*)'zpout_psf: error! mpole != npsf45 found '
+        write(6,*)mpole, npsf45
+        stop
+    end if
+    zcoef(1:mpole) = dcmplx(coefr_psf45(1:mpole), coefi_psf45(1:mpole))
+    do isgn=1,msgn
+       zpole(1:mpole,isgn) = dcmplx(gamar_psf45(1:mpole), gamai_psf45(1:mpole))
+    end do
 else
     write(6,*)'zpout_psf: error! unknown itype_psf= ', itype_psf
 end if

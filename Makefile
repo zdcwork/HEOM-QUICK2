@@ -1,6 +1,7 @@
 .SILENT:
 SHELL = /bin/sh
-NAME=$(HOME)/program/src.ver-2.12/bin/heom_quick2
+# HEOM-QUICK2 2.13
+NAME=$(CURDIR)/bin/heom_quick2
 
 DFT=$(NAME)
 
@@ -11,6 +12,7 @@ LIBS    = $(LIBDIR)  -lmkl_intel_lp64 -lmkl_intel_thread -lmkl_core -qopenmp -lp
 
 
 all:;
+	mkdir -p bin objects objmod
 	make project
 
 project:;

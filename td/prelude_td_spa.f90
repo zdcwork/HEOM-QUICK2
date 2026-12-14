@@ -59,6 +59,8 @@ end if
 ! check whether <sparse_index_td.data> and <sparse_info_td.data> exist
 ! 
 lexist = .false.
+lsame = .false.
+if (lspaini) goto 15
 inquire(file='sparse_index_td.data', exist=lexist1, err=999)   ! unit = 56
 999 continue
 inquire(file='sparse_info_td.data', exist=lexist2, err=998)    ! unit = 57
@@ -436,7 +438,15 @@ if (lexist) then
    end if  
 end if
 !
-! compare sparsity 
+! The initial pattern already includes the time-dependent couplings.
+! Do not replace it by a pattern derived from the Hamiltonian alone.
+!
+if (lspaini) then
+   call check_spaini_hs(cmat2)
+   goto 101
+end if
+!
+! compare sparsity
 call zmat_coo2dns(nnz_hsys, irow_hsys, icol_hsys, cval_hsys, cmtmp1, nrho, nrho, nrho)
 call zmat_comp_sparsity(cmtmp1, nrho, nrho, nrho, cmtmp3, nrho, nrho, nrho, isame, icomp, na, nb, dsmall_spa) 
 if (icomp .ne. 1) then
@@ -752,7 +762,7 @@ call flush(6)
 !
 ! output files 
 ! 
-if (.not. (lexist .and. lsame)) then
+if (.not. lspaini .and. .not. (lexist .and. lsame)) then
    open(unit=56, file='sparse_index_td.data', form='binary')
    rewind(56)
    write(56)ntier, ncor, norbs, nspin, nalf, numfff

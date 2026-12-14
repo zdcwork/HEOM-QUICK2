@@ -65,6 +65,7 @@ end if
 ! check whether <sparse_index.data> and <sparse_info.data> exist
 ! 
 lexist = .false.
+if (lspaini) goto 15
 inquire(file='sparse_index.data', exist=lexist1, err=999)   ! unit = 52
 999 continue
 inquire(file='sparse_info.data', exist=lexist2, err=998)    ! unit = 53
@@ -145,6 +146,7 @@ end if
 !
 allocate(cmat1(nrho,nrho), cmat2(nrho,nrho), STAT=istat)
 cmat1(1:nrho,1:nrho) = czero
+if (lspaini) cmat1 = rhoini
 !
 !write(6,*)'prelude_spa: before calchs'
 !call flush(6)
@@ -461,6 +463,10 @@ write(6,*)'prelude_spa: nnz_hsys = ', nnz_hsys
 call flush(6)
 !
 iread_spa = 0
+if (lspaini) then
+   call build_spaini(cmtmp3, dsmall_spa)
+   goto 101
+end if
 if (lexist) then
    read(52)ntmp1
    if (ntmp1 .le. 0 .or. ntmp1 .gt. nrho2) then
@@ -795,7 +801,7 @@ call flush(6)
 !
 ! output files 
 ! 
-if (iread_spa .ne. 2) then
+if (iread_spa .ne. 2 .and. .not. lspaini) then
    open(unit=52, file='sparse_index.data', form='binary')
    rewind(52)
    write(52)ntier, ncor, norbs, nspin, nalf, numfff, ntier0, ndrawer_slow, ncor_slow

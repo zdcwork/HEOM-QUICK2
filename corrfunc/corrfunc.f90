@@ -223,23 +223,46 @@ if (lfreq_dos) then
 !
       cvec1(1:nalf) = czero
       if (lband) then
-         do ialf=1,nalf
-            dtmp1 = 0.d0
-            if (igroundsteady .eq. 1) then
-               dtmp1 = eleadinfty(ialf,ispin_dos)
-            end if
-            do ni=1,nband
-               if (lequileads) then
-                  cvec1(ialf) = cvec1(ialf) + dlwidth(iorbs_dos,ispin_dos) * band_coef(ni,ispin_dos,ialf) *    &
-                                band_width(ni,ispin_dos,ialf) * 5.d-1 / hbar /                                 &
-                                dcmplx(freq_dos - dtmp1 - band_cent(ni,ispin_dos,ialf), band_width(ni,ispin_dos,ialf))
-               else
-                  cvec1(ialf) = cvec1(ialf) + linewidth(ialf,iorbs_dos) * band_coef(ni,ispin_dos,ialf) *       &
-                                band_width(ni,ispin_dos,ialf) * 5.d-1 / hbar /                                 &
-                                dcmplx(freq_dos - dtmp1 - band_cent(ni,ispin_dos,ialf), band_width(ni,ispin_dos,ialf))
-               end if
-            end do
-         end do
+         if (.not. lband_orb) then
+           do ialf=1,nalf
+              dtmp1 = 0.d0
+              if (igroundsteady .eq. 1) then
+                 dtmp1 = eleadinfty(ialf,ispin_dos)
+              end if
+              do ni=1,nband
+                 if (lequileads) then
+                    cvec1(ialf) = cvec1(ialf) + dlwidth(iorbs_dos,ispin_dos) * band_coef(ni,ispin_dos,ialf) *    &
+                                  band_width(ni,ispin_dos,ialf) * 5.d-1 / hbar /                                 &
+                                  dcmplx(freq_dos - dtmp1 - band_cent(ni,ispin_dos,ialf), band_width(ni,ispin_dos,ialf))
+                 else
+                    cvec1(ialf) = cvec1(ialf) + linewidth(ialf,iorbs_dos) * band_coef(ni,ispin_dos,ialf) *       &
+                                  band_width(ni,ispin_dos,ialf) * 5.d-1 / hbar /                                 &
+                                  dcmplx(freq_dos - dtmp1 - band_cent(ni,ispin_dos,ialf), band_width(ni,ispin_dos,ialf))
+                 end if
+              end do
+           end do
+         else
+           write(6,*) 'corrfunc: Warning! lband_orb is under test!'
+           do ialf=1,nalf
+              dtmp1 = 0.d0
+              if (igroundsteady .eq. 1) then
+                 dtmp1 = eleadinfty(ialf,ispin_dos)
+              end if
+              do ni=1,nband
+                 if (lequileads) then
+                    cvec1(ialf) = cvec1(ialf) + dlwidth(iorbs_dos,ispin_dos) * band_coef_orb(ni,iorbs_dos,ispin_dos,ialf) *    &
+                                  band_width_orb(ni,iorbs_dos,ispin_dos,ialf) * 5.d-1 / hbar / &
+                                  dcmplx(freq_dos - dtmp1 - band_cent_orb(ni,iorbs_dos,ispin_dos,ialf), band_width_orb(ni,iorbs_dos,ispin_dos,ialf))
+                 else
+                    do nj=1, nvar2 
+                      cvec1(ialf) = cvec1(ialf) + linewidth(ialf,nj) * band_coef_orb(ni,nj,ispin_dos,ialf) *       &
+                                    band_width_orb(ni,nj,ispin_dos,ialf) * 5.d-1 / hbar / &
+                                    dcmplx(freq_dos - dtmp1 - band_cent_orb(ni,nj,ispin_dos,ialf), band_width_orb(ni,nj,ispin_dos,ialf))
+                    end do
+                 end if
+              end do
+           end do
+         end if
       else 
          do ialf=1,nalf
             dtmp1 = 0.d0
