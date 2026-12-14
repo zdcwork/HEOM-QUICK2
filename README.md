@@ -1,24 +1,3 @@
-# HEOM-QUICK2 2.13
-
-## 初态参与稀疏分块 / Initial-state-aware sparse storage
-
-2.13 支持 `lspaini`。开启后，程序根据系统守恒量和初始密度矩阵的非零元，为各阶辅助密度算符选择存储位置。这可保留仅由初态引入的相干项。该选项默认关闭，需配合 `lsparse=T` 使用。
-
-Version 2.13 adds `lspaini`. It uses conserved quantities and the nonzero entries of the initial density matrix to select which entries to store at each tier. This preserves coherences present only in the initial state. The option is off by default and requires `lsparse=T`.
-
-在已有配置组中加入以下选项。要从指定初态直接演化，将输入第一行设为 `4`，并把 `rhoini.data` 放到运行目录。  
-Add these options to the corresponding input groups. To propagate the specified state directly, set the first input line to `4` and place `rhoini.data` in the run directory.
-
-```fortran
- $jobinfo lsparse=T lspaini=T $end
- $readini lreadini=T lreadfile=T $end
-```
-
-请完整重编译，开启和关闭此选项时的稀疏存档不能混用。  
-Rebuild all modules. Sparse checkpoints and state files from the two modes are incompatible.
-
-[使用说明 / Guide](README_lspaini.md) · [示例 / Example](readme/example/lspaini/) · [回归测试 / Regression tests](tools/test_lspaini.py)
-
 # Authors
 
  ## Leading authors:
@@ -617,4 +596,19 @@ License
 
      HEOM-QUICK2 is licensed under the GNU General Public License v3.0
 
+# What's new in HEOM-QUICK2 2.13
 
+## Initial-state-aware sparse storage
+
+Version 2.13 adds `lspaini`. This option uses conserved quantities and the nonzero entries of the initial density matrix to select which matrix elements to store at each tier. It preserves coherences present only in the initial state. The option is off by default and requires `lsparse=T`.
+
+To propagate a specified state directly, set the first input line to `4`, place `rhoini.data` in the run directory, and add the following options to the corresponding input groups.
+
+```fortran
+ $jobinfo lsparse=T lspaini=T $end
+ $readini lreadini=T lreadfile=T $end
+```
+
+Rebuild all modules before running version 2.13. Sparse checkpoints and state files written with `lspaini` enabled are incompatible with those written with it disabled.
+
+[User guide](README_lspaini.md#english) · [Example](readme/example/lspaini/) · [Regression tests](tools/test_lspaini.py)
